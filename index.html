@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Low-vision lab prototype</title>
-<meta name="claude:search" content="A clickable low-fidelity prototype of a phone app that guides a low-vision student through a science experiment. The viewer presses large buttons on a phone mock-up, hears each step spoken, and tries text sizes, light and dark high-contrast themes, a safety check and accident mode. Black and white wireframe screens on a purple page. Also called a wireframe, mock-up or click-through demo.">
+<meta name="claude:search" content="A clickable low-fidelity prototype of a phone app that guides a low-vision student through a science experiment. The viewer presses large buttons on a phone mock-up, hears each step spoken, and tries text sizes, light and dark high-contrast themes, a zoomed or high-contrast camera view, teacher safety checks and accident mode. Black and white wireframe screens on a purple page. Also called a wireframe, mock-up or click-through demo.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#51245f,#1d0c24);--on:#fff;--soft:light-dark(#e9d9ef,#cdb8d6);--line:light-dark(#8d5f9c,#5c3a69);--hot:#ff5c8a}
@@ -42,46 +42,59 @@ aside h2{font-size:18px;margin:0 0 10px}aside li{margin-bottom:6px}aside ul{padd
 <div class="row"><button id="sound" aria-pressed="true">Sound on</button><button id="coverb" aria-pressed="false">Cover the screen</button></div>
 <h2>Go to a screen</h2><div class="row" id="jump"></div>
 <h2>What is simulated</h2>
-<ul><li>The camera picture is a drawing, and the positions are fixed.</li><li>Speak and Record do not use the microphone.</li><li>Call teacher plays a tone on this device only.</li><li>Steps 4 to 8 follow the same pattern and are skipped.</li></ul></aside>
+<ul><li>The camera picture is a drawing, and the positions are fixed.</li><li>Speak and Record do not use the microphone. Record saves a sample answer.</li><li>Call teacher plays a tone on this device only.</li><li>Dissolving sugar is a second choice for show only.</li></ul></aside>
 </main>
 <script>
 {
 const $=i=>document.getElementById(i),items=[['Cabbage water in the middle,','in a plastic cup.'],['Beaker on your left,','near the front edge.'],['I am not sure about this one.','Ask your teacher to check.'],['Spoon on your right,','beside the vinegar.']];
-const steps=['Put the beaker in front of you.','Pour the cabbage water into the beaker.','Pour the vinegar slowly into the beaker.'];
-const S={at:'choose',item:0,step:0,guess:'',saw:'',zoom:1,told:false,size:0,dark:false,rate:1,from:'choose',note:''};
+const steps=['Put the beaker in front of you.','Pour the cabbage water into the beaker.','Pour the vinegar slowly into the beaker.','Stir the mixture gently with the spoon.','Put the cap back on the vinegar.','With your teacher, pour the mixture into the sink.','Wash the beaker and spoon with water.','Wash your hands.'];
+const warns=[['Warning: glass','There is a glass beaker on the table.'],['Warning: glass and acid','Next, you pour vinegar.'],['Warning: glass and acid','Next, you go to the sink.']];
+// The whole experiment in order. Next moves one place on, Back moves one place back.
+const SEQ=[['predict'],['safety',0],['find',0],['find',1],['find',2],['find',3],['step',0],['step',1],['safety',1],['step',2],['look'],['closer'],['record'],['step',3],['step',4],['safety',2],['step',5],['step',6],['step',7],['result']];
+const views=[['1x',1],['2x',2],['4x',4],['high contrast',1.25]],samples=['it turned red','it turned pink','I could not tell'];
+const S={i:-1,over:'',guess:'',saw:'',view:0,told:false,size:0,dark:false,rate:1,note:''};
 const sizes=[1,1.5,2],pct=['100%','150%','200%'],rates=[.7,.95,1.25],rn=['slow','normal','fast'];let snd=true,ac;
-const beaker=(x,y,s,fill,box)=>`<g transform="translate(${x} ${y}) scale(${s})">${fill?`<path d="M4 34H76V88Q76 96 68 96H12Q4 96 4 88Z" fill="${fill}"/>`:''}<path d="M0 0H8M72 0H80M4 0V88Q4 96 12 96H68Q76 96 76 88V0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>${box?'<rect x="-16" y="-16" width="112" height="128" fill="none" stroke="#000" stroke-width="7" stroke-dasharray="16 9"/>':''}</g>`;
+const KEY='lab-settings';
+try{const k=JSON.parse(localStorage.getItem(KEY))||{};if(sizes[k.size])S.size=k.size;if(rates[k.rate])S.rate=k.rate;S.dark=k.dark===true}catch{}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify({size:S.size,dark:S.dark,rate:S.rate}))}catch{}};
+const beaker=(x,y,s,fill,box,ink='#000')=>`<g transform="translate(${x} ${y}) scale(${s})">${fill?`<path d="M4 34H76V88Q76 96 68 96H12Q4 96 4 88Z" fill="${fill}"/>`:''}<path d="M0 0H8M72 0H80M4 0V88Q4 96 12 96H68Q76 96 76 88V0" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round"/>${box?'<rect x="-16" y="-16" width="112" height="128" fill="none" stroke="#000" stroke-width="7" stroke-dasharray="16 9"/>':''}</g>`;
 const cup=(x,b)=>`<g transform="translate(${x} 110)"><path d="M0 0H46L38 62H8Z" fill="#8a4b9c" stroke="#000" stroke-width="4"/>${b?'<rect x="-12" y="-14" width="70" height="90" fill="none" stroke="#000" stroke-width="6" stroke-dasharray="14 8"/>':''}</g>`;
 const bottle=(x,b)=>`<g transform="translate(${x} 70)"><path d="M10 0H26V22Q38 30 38 46V102H-2V46Q-2 30 10 22Z" fill="#fff" stroke="#000" stroke-width="4"/>${b?'<rect x="-14" y="-12" width="64" height="126" fill="none" stroke="#000" stroke-width="6" stroke-dasharray="14 8"/><text x="18" y="76" font-size="44" font-weight="700" text-anchor="middle">?</text>':''}</g>`;
 const spoon=b=>`<g transform="translate(292 78)"><ellipse cx="10" cy="14" rx="10" ry="15" fill="#fff" stroke="#000" stroke-width="4"/><path d="M10 29V96" stroke="#000" stroke-width="6"/>${b?'<rect x="-10" y="-12" width="40" height="120" fill="none" stroke="#000" stroke-width="6" stroke-dasharray="14 8"/>':''}</g>`;
 const table=i=>`<svg viewBox="0 0 330 224" role="img" aria-label="Camera view of the table"><path d="M0 176H330V224H0Z" fill="#bdbdbd"/>${beaker(34,82,.95,'',i==1)}${cup(146,i==0)}${bottle(228,i==2)}${spoon(i==3)}</svg>`;
-const look=()=>`<svg viewBox="0 0 330 224" role="img" aria-label="Camera view of the beaker" style="transform:scale(${S.zoom})">${`<path d="M0 190H330V224H0Z" fill="#bdbdbd"/>`+beaker(88,24,1.9,'var(--liq,#d81b60)')}</svg>`;
-const nav=(next,label='Next')=>[['Back',back],['Repeat',speak],['Call teacher',call],[label,next,1]];
+const look=v=>{const hc=v==3;return `<svg viewBox="0 0 330 224" role="img" aria-label="Camera view of the beaker${hc?', high contrast':''}" style="transform:scale(${views[v][1]})">${hc?'<path d="M-60 -60H400V300H-60Z" fill="#000"/>':'<path d="M0 190H330V224H0Z" fill="#bdbdbd"/>'}${beaker(88,24,1.9,hc?'#ff7a9c':'var(--liq,#d81b60)',0,hc?'#fff':'#000')}</svg>`};
+const nav=(label='Next',f=next)=>[['Back',back],['Repeat',speak],['Call teacher',call],[label,f,1]];
 const V={
-choose:()=>({h:'Choose an experiment',t:['What would you like to try?'],s:S.note||'Choose an experiment.',one:1,b:[['Acid or alkali?',()=>go('predict'),1],['Dissolving sugar',()=>{S.note='This prototype has one experiment. Press acid or alkali.';draw()}],['Speak',()=>{S.note='Listening.';draw();setTimeout(()=>{if(S.at=='choose')go('predict')},1600)}],['Settings',()=>go('settings')]]}),
-settings:()=>({h:'Settings',t:['Text, colours and speech'],s:S.note||'Settings.',one:1,b:[['Text: '+pct[S.size],()=>{S.size=(S.size+1)%3;S.note='Text size '+pct[S.size]+'.';draw()}],['Colours: '+(S.dark?'dark':'light'),()=>{S.dark=!S.dark;S.note=(S.dark?'Dark':'Light')+' colours.';draw()}],['Speech: '+rn[S.rate],()=>{S.rate=(S.rate+1)%3;S.note='Speech is '+rn[S.rate]+'.';draw()}],['Done',()=>go('choose'),1]]}),
-predict:()=>({h:'Your prediction',t:['Is vinegar an acid or an alkali?'],s:'What do you think? Is vinegar an acid or an alkali?',b:[['Back',back],['Repeat',speak],['Acid',()=>{S.guess='acid';S.item=0;go('find')},1],['Alkali',()=>{S.guess='alkali';S.item=0;go('find')},1]]}),
-find:()=>({h:`Get ready: item ${S.item+1} of 4`,cam:table(S.item),t:items[S.item],s:items[S.item].join(' '),b:nav(()=>{if(S.item<3){S.item++;draw()}else{S.step=0;go('step')}})}),
-step:()=>({h:`Step ${S.step+1} of 8`,t:[steps[S.step]],s:`Step ${S.step+1} of 8. ${steps[S.step]}`,b:nav(()=>{if(S.step==0){S.step=1;draw()}else if(S.step==1)go('safety');else{S.zoom=1;S.told=false;go('look')}})}),
-safety:()=>({h:'Warning: glass and acid',t:['Next, you pour vinegar.','Is your teacher beside you?'],s:'Warning: glass and acid. Next, you pour vinegar. Is your teacher beside you?',b:nav(()=>{S.step=2;go('step')},'Yes')}),
-look:()=>({h:'Something changed',cam:look(),t:[S.told?'It changed from purple to red.':'Look first. What do you see?'],s:S.told?'The liquid changed from purple to red.':S.note||'Something changed. Look first. What do you see?',b:[['Zoom '+S.zoom+'x',()=>{S.zoom=S.zoom>3?1:S.zoom*2;S.note='Zoom '+S.zoom+'. Picture frozen.';S.told=false;draw()}],['Describe',()=>{S.told=true;draw()}],['Call teacher',call],['Next',()=>go('result'),1]]}),
-result:()=>({h:'What I found',t:['I guessed: '+(S.guess||'acid'),'I saw: '+(S.saw||'nothing yet')],x:S.saw?'In your own voice':'Press Record to say it',s:S.note||(S.saw?'Your result is recorded.':'Press Record. Say what you saw.'),b:[['Record',()=>{S.saw='it turned red';S.note='Recorded.';draw()}],['Play back',()=>{S.note=S.saw?`I guessed ${S.guess||'acid'}. I saw it turn red.`:'Nothing is recorded yet.';draw()}],['Share',()=>{S.note='Shared with your teacher.';draw()}],['Done',()=>{S.guess=S.saw='';go('choose')},1]]}),
-call:()=>({h:'Teacher called',t:['Your teacher is coming.','Is it an accident?'],s:'Your teacher is coming. Is it an accident?',one:1,b:[['Yes, an accident',()=>go('accident'),1],['No, go back',()=>go(S.from)]]}),
-accident:()=>({h:'Accident mode',t:['Stay still.','Do not touch anything.'],s:'Stay still. Do not touch anything. Your teacher is coming.',one:1,b:[['Repeat',speak],['Call again',()=>{tone();speak()}],['Teacher is here',()=>go(S.from),1]]})};
-const prev={settings:'choose',predict:'choose',find:'predict',safety:'step',look:'step',result:'look'};
-function back(){if(S.at=='find'&&S.item){S.item--;return draw()}if(S.at=='step'){if(S.step==2)return go('safety');if(S.step==1){S.step=0;return draw()}S.item=3;return go('find')}if(S.at=='safety')S.step=1;go(prev[S.at]||'choose')}
-function call(){S.from=S.at;tone();go('call')}
+choose:()=>({h:'Choose an experiment',t:['What would you like to try?'],s:S.note||'Choose an experiment.',one:1,b:[['Acid or alkali?',next,1],['Dissolving sugar',()=>{S.note='This prototype has one experiment. Press acid or alkali.';draw()}],['Speak',()=>{S.note='Listening.';draw();setTimeout(()=>{if(S.i<0&&!S.over)next()},1600)}],['Settings',()=>over('settings')]]}),
+settings:()=>({h:'Settings',t:['Text, colours and speech'],s:S.note||'Settings.',one:1,b:[['Text: '+pct[S.size],()=>{S.size=(S.size+1)%3;S.note='Text size '+pct[S.size]+'.';keep();draw()}],['Colours: '+(S.dark?'dark':'light'),()=>{S.dark=!S.dark;S.note=(S.dark?'Dark':'Light')+' colours.';keep();draw()}],['Speech: '+rn[S.rate],()=>{S.rate=(S.rate+1)%3;S.note='Speech is '+rn[S.rate]+'.';keep();draw()}],['Done',()=>over(''),1]]}),
+predict:()=>({h:'Your prediction',t:['Is vinegar an acid or an alkali?'],s:'What do you think? Is vinegar an acid or an alkali?',b:[['Back',back],['Repeat',speak],['Acid',()=>{S.guess='acid';next()},1],['Alkali',()=>{S.guess='alkali';next()},1]]}),
+safety:n=>({h:warns[n][0],t:[warns[n][1],'Is your teacher beside you?'],s:`${warns[n][0]}. ${warns[n][1]} Is your teacher beside you?`,b:nav('Yes')}),
+find:n=>({h:`Get ready: item ${n+1} of 4`,cam:table(n),t:items[n],s:items[n].join(' '),b:nav()}),
+step:n=>({h:`Step ${n+1} of 8`,t:[steps[n]],s:`Step ${n+1} of 8. ${steps[n]}`,b:nav()}),
+look:()=>({h:'Something changed',cam:look(0),t:['Look first. What do you see?'],s:'Something changed. Look first. What do you see?',b:nav('Look closer',()=>{S.view=0;S.told=false;next()})}),
+closer:()=>({h:'Look closer',cam:look(S.view),t:[S.told?'It changed from purple to red.':'Change the view, or ask me to describe it.'],s:S.note||(S.told?'The liquid changed from purple to red.':'Change the view, or ask me to describe it.'),b:[['View: '+views[S.view][0],()=>{S.view=(S.view+1)%4;S.note=['Normal view.','Zoom 2. Picture frozen.','Zoom 4. Picture frozen.','High contrast. Picture frozen.'][S.view];draw()}],['Describe',()=>{S.told=true;S.note='';draw()}],['Call teacher',call],['Done',next,1]]}),
+record:()=>({h:'Tell me what you saw',t:[S.saw?'I saw: '+S.saw:'Press Record, then say it in your own words.'],x:S.saw?'In your own voice':'',s:S.note||(S.saw?'Recorded.':'Press Record, then say it in your own words.'),b:S.saw?[['Back',back],['Record again',rec],['Call teacher',call],['Next',next,1]]:nav('Record',rec)}),
+result:()=>({h:'What I found',t:['I guessed: '+(S.guess||'acid'),'I saw: '+(S.saw||'nothing yet')],x:S.saw?'In your own voice':'Press Back to record it',s:S.note||'You finished the experiment. This is what you found.',b:[['Back',back],['Play back',()=>{S.note=S.saw?`I guessed ${S.guess||'acid'}. I saw: ${S.saw}.`:'Nothing is recorded yet.';draw()}],['Share',()=>{S.note='Shared with your teacher.';draw()}],['Done',()=>{S.guess=S.saw='';to(-1)},1]]}),
+call:()=>({h:'Teacher called',t:['Your teacher is coming.','Is it an accident?'],s:'Your teacher is coming. Is it an accident?',one:1,b:[['Yes, an accident',()=>over('accident'),1],['No, go back',()=>over('')]]}),
+accident:()=>({h:'Accident mode',t:['Stay still.','Do not touch anything.'],s:'Stay still. Do not touch anything. Your teacher is coming.',one:1,b:[['Repeat',speak],['Call again',()=>{tone();speak()}],['Teacher is here',()=>over(''),1]]})};
+const now=()=>S.over?[S.over]:S.i<0?['choose']:SEQ[S.i],view=()=>{const[k,n]=now();return V[k](n)};
+function to(i){S.i=i;over('')}
+function over(o){S.over=o;S.note='';draw();$('scr').scrollTop=0}
+function next(){to(Math.min(S.i+1,SEQ.length-1))}
+function back(){to(Math.max(S.i-1,-1))}
+function rec(){S.saw=samples[(samples.indexOf(S.saw)+1)%3];S.note='Recorded. You said: '+S.saw+'.';draw()}
+function call(){tone();over('call')}
 function tone(){if(!snd)return;try{ac=ac||new AudioContext();[0,.35,.7].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.12;o.connect(g).connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+.2)})}catch{}}
-function go(n){S.at=n;S.note='';draw();$('scr').scrollTop=0}
-function speak(){const t=V[S.at]().s;$('cap').textContent=t;try{speechSynthesis.cancel();if(snd&&started){const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=rates[S.rate];speechSynthesis.speak(u)}}catch{}try{started&&navigator.vibrate&&navigator.vibrate(30)}catch{}}
-let started=false;addEventListener('pointerdown',()=>started=true,true);addEventListener('keydown',()=>started=true,true);
-const J=[['choose','Choose'],['settings','Settings'],['predict','Predict'],['find','Find'],['safety','Safety check'],['step','Step'],['look','Look'],['result','My result'],['accident','Accident mode']];
-function draw(){const v=V[S.at](),p=$('phone');p.classList.toggle('dark',S.dark);p.classList.toggle('big',S.size>0);p.style.setProperty('--z',sizes[S.size]);
+let started=false;
+function speak(){const t=view().s;$('cap').textContent=t;try{speechSynthesis.cancel();if(snd&&started){const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=rates[S.rate];speechSynthesis.speak(u)}}catch{}try{started&&navigator.vibrate&&navigator.vibrate(30)}catch{}}
+addEventListener('pointerdown',()=>started=true,true);addEventListener('keydown',()=>started=true,true);
+const J=[[-1,'Choose'],['settings','Settings'],[0,'Predict'],[1,'Glass warning'],[3,'Find'],[8,'Acid warning'],[9,'Step'],[10,'Look'],[11,'Look closer'],[12,'Record'],[15,'Cleaning up'],[19,'My result'],['accident','Accident mode']];
+function draw(){const v=view(),p=$('phone');p.classList.toggle('dark',S.dark);p.classList.toggle('big',S.size>0);p.style.setProperty('--z',sizes[S.size]);
 $('head').textContent=v.h;$('cam').hidden=!v.cam;$('cam').innerHTML=v.cam||'';$('say').innerHTML=v.t.map(x=>`<p>${x}</p>`).join('')+(v.x?`<small>${v.x}</small>`:'');
 const old=document.activeElement?.dataset?.i;$('btns').className=v.one?'one':'';$('btns').innerHTML=v.b.map((b,i)=>`<button data-i="${i}" class="${b[2]?'main':''}">${b[0]}</button>`).join('');
 [...$('btns').children].forEach((e,i)=>e.onclick=v.b[i][1]);if(old&&$('btns').children[old])$('btns').children[old].focus({preventScroll:true});
-[...$('jump').children].forEach((e,i)=>e.classList.toggle('on',J[i][0]==S.at));speak()}
-$('jump').innerHTML=J.map(j=>`<button>${j[1]}</button>`).join('');[...$('jump').children].forEach((e,i)=>e.onclick=()=>{if(J[i][0]=='find')S.item=1;if(J[i][0]=='step')S.step=2;if(J[i][0]=='look'){S.zoom=1;S.told=false}if(J[i][0]=='accident')S.from='step';go(J[i][0])});
+[...$('jump').children].forEach((e,i)=>e.classList.toggle('on',J[i][0]===(S.over||S.i)));speak()}
+$('jump').innerHTML=J.map(j=>`<button>${j[1]}</button>`).join('');[...$('jump').children].forEach((e,i)=>e.onclick=()=>{const k=J[i][0];if(k===11){S.view=0;S.told=false}typeof k=='number'?to(k):over(k)});
 $('sound').onclick=e=>{snd=!snd;e.target.textContent=snd?'Sound on':'Sound off';e.target.setAttribute('aria-pressed',snd);speak()};
 $('coverb').onclick=e=>{const c=$('phone').classList.toggle('covered');e.target.textContent=c?'Uncover the screen':'Cover the screen';e.target.setAttribute('aria-pressed',c)};
 draw();
